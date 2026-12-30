@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>カフェ勤怠打刻システム</title>
+  <style>
+    :root {
+      --primary: #4A3728;
+      --bg: #FAF6F0;
+      --card: #FFFFFF;
+      --text: #333333;
+      --in-color: #2E7D32;
+      --out-color: #C62828;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    header {
+      background-color: var(--primary);
+      color: white;
+      padding: 15px 25px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    #clock { font-size: 1.6rem; font-weight: bold; font-variant-numeric: tabular-nums; }
+
+    main {
+      display: flex;
+      flex: 1;
+      padding: 20px;
+      gap: 20px;
+      overflow: hidden;
+    }
+
+    .staff-panel {
+      flex: 1;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-title { font-size: 1.1rem; font-weight: bold; margin-bottom: 15px; color: var(--primary); }
+    .staff-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .staff-btn {
+      padding: 20px 10px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border: 2px solid #E0D8CE;
+      border-radius: 12px;
+      background: white;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .staff-btn.active {
+      border-color: var(--primary);
+      background-color: var(--primary);
+      color: white;
+    }
+
+    .auth-panel {
+      flex: 1.2;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .camera-box {
+      position: relative;
+      width: 240px;
+      height: 180px;
+      background: #222;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .camera-note {
+      position: absolute;
+      bottom: 4px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.85);
+      background: rgba(0,0,0,0.4);
+      padding: 2px 0;
+    }
+
+    .pin-display { display: flex; gap: 15px; margin: 10px 0; }
+    .pin-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid var(--primary);
+      background: transparent;
+    }
+    .pin-dot.filled { background: var(--primary); }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      width: 100%;
+      max-width: 320px;
+    }
+    .key-btn {
+      padding: 16px;
+      font-size: 1.5rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 12px;
+      background: #F0EAE1;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .key-btn:active { background: #DCD2C4; }
+
+    .action-btns {
+      display: flex;
+      gap: 15px;
+      width: 100%;
+      max-width: 320px;
+      margin-top: 15px;
+    }
+    .action-btn {
+      flex: 1;
+      padding: 16px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      opacity: 0.4;
+      pointer-events: none;
+    }
+    .action-btn.ready { opacity: 1; pointer-events: auto; }
+    #btn-in { background-color: var(--in-color); }
+    #btn-out { background-color: var(--out-color); }
+
+    #modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+    }
+    .modal-content {
+      background: white;
+      padding: 30px;
+      border-radius: 16px;
+      text-align: center;
+      max-width: 400px;
+      width: 90%;
+    }
+    #snapshot-preview {
+      width: 240px;
+      height: 180px;
+      border-radius: 12px;
+      object-fit: cover;
+      margin: 15px 0;
+      border: 2px solid #eee;
+    }
+    .error-msg {
+      color: var(--out-color);
+      font-weight: bold;
+      height: 20px;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>☕ スタッフ勤怠打刻</h1>
+    <div id="clock">00:00:00</div>
+  </header>
+
+  <main>
+    <section class="staff-panel">
+      <div class="panel-title">1. 名前を選んでください</div>
+      <div class="staff-grid" id="staff-list">
+        <div style="color:#666; font-size:0.9rem;">読み込み中...</div>
+      </div>
+    </section>
+
+    <section class="auth-panel">
+      <div class="camera-box">
+        <video id="camera" autoplay playsinline muted></video>
+        <div class="camera-note">※打刻時に本人確認のため自動撮影されます</div>
+      </div>
+
+      <div id="selected-name" style="font-weight: bold; color: var(--primary);">スタッフ未選択</div>
+      <div class="error-msg" id="error-msg"></div>
+
+      <div class="pin-display">
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+      </div>
+
+      <div class="keypad">
+        <button class="key-btn" onclick="pressKey('1')">1</button>
+        <button class="key-btn" onclick="pressKey('2')">2</button>
+        <button class="key-btn" onclick="pressKey('3')">3</button>
+        <button class="key-btn" onclick="pressKey('4')">4</button>
+        <button class="key-btn" onclick="pressKey('5')">5</button>
+        <button class="key-btn" onclick="pressKey('6')">6</button>
+        <button class="key-btn" onclick="pressKey('7')">7</button>
+        <button class="key-btn" onclick="pressKey('8')">8</button>
+        <button class="key-btn" onclick="pressKey('9')">9</button>
+        <button class="key-btn" onclick="clearPin()" style="font-size: 1rem;">クリア</button>
+        <button class="key-btn" onclick="pressKey('0')">0</button>
+        <button class="key-btn" onclick="backspace()" style="font-size: 1rem;">←</button>
+      </div>
+
+      <div class="action-btns">
+        <button id="btn-in" class="action-btn" onclick="submitPunch('出勤')">出勤</button>
+        <button id="btn-out" class="action-btn" onclick="submitPunch('退勤')">退勤</button>
+      </div>
+    </section>
+  </main>
+
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <div id="modal">
+    <div class="modal-content">
+      <h2 id="modal-title" style="margin-top:0;">送信中...</h2>
+      <p id="modal-desc">しばらくお待ちください</p>
+      <img id="snapshot-preview" alt="撮影写真">
+      <p id="modal-note" style="font-size:0.8rem; color:#666;"></p>
+    </div>
+  </div>
+
+  <script>
+    // ★ここにGASで発行された「ウェブアプリのURL」を貼り付けてください
+    const GAS_URL = 'ここにGASのURLを貼り付け';
+
+    let selectedStaff = null;
+    let currentPin = "";
+    let isSubmitting = false;
+
+    const video = document.getElementById("camera");
+    const canvas = document.getElementById("canvas");
+    const errorMsg = document.getElementById("error-msg");
+
+    // 1. 時計
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clock").textContent = now.toLocaleTimeString("ja-JP", { hour12: false });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // 2. GASからスタッフ一覧を読み込む
+    async function loadStaffList() {
+      const container = document.getElementById("staff-list");
+      try {
+        const res = await fetch(GAS_URL);
+        const data = await res.json();
+        container.innerHTML = "";
+        if (data.status === "ok" && data.staff.length > 0) {
+          data.staff.forEach(staff => {
+            const btn = document.createElement("button");
+            btn.className = "staff-btn";
+            btn.textContent = staff.name;
+            btn.onclick = () => selectStaff(staff, btn);
+            container.appendChild(btn);
+          });
+        } else {
+          container.innerHTML = "<div>スタッフが登録されていません</div>";
+        }
+      } catch (err) {
+        container.innerHTML = "<div style='color:#C62828;'>スタッフ一覧の取得に失敗しました</div>";
+      }
+    }
+    loadStaffList();
+
+    function selectStaff(staff, btnElement) {
+      if (isSubmitting) return;
+      selectedStaff = staff;
+      currentPin = "";
+      errorMsg.textContent = "";
+      document.querySelectorAll(".staff-btn").forEach(b => b.classList.remove("active"));
+      btnElement.classList.add("active");
+      document.getElementById("selected-name").textContent = `${staff.name} さんのPIN（4桁）を入力`;
+      updatePinUI();
+    }
+
+    // 3. テンキー
+    function pressKey(num) {
+      if (isSubmitting) return;
+      if (!selectedStaff) {
+        errorMsg.textContent = "先に左側から名前を選んでください";
+        return;
+      }
+      if (currentPin.length < 4) {
+        currentPin += num;
+        errorMsg.textContent = "";
+        updatePinUI();
+      }
+    }
+    function clearPin() { if (!isSubmitting) { currentPin = ""; errorMsg.textContent = ""; updatePinUI(); } }
+    function backspace() { if (!isSubmitting) { currentPin = currentPin.slice(0, -1); errorMsg.textContent = ""; updatePinUI(); } }
+
+    function updatePinUI() {
+      const dots = document.querySelectorAll(".pin-dot");
+      dots.forEach((dot, idx) => dot.classList.toggle("filled", idx < currentPin.length));
+      const isReady = selectedStaff && currentPin.length === 4 && !isSubmitting;
+      document.getElementById("btn-in").classList.toggle("ready", isReady);
+      document.getElementById("btn-out").classList.toggle("ready", isReady);
+    }
+
+    // 4. カメラ起動
+    async function initCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        video.srcObject = stream;
+      } catch (err) {
+        errorMsg.textContent = "カメラを起動できません（HTTPS接続か権限を確認）";
+      }
+    }
+    initCamera();
+
+    // 5. 写真撮影
+    function takeSnapshot() {
+      const width = video.videoWidth || 640;
+      const height = video.videoHeight || 480;
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0, width, height);
+      return canvas.toDataURL("image/jpeg", 0.6);
+    }
+
+    // 6. GASへ送信（CORS回避のためtext/plainで送信）
+    async function submitPunch(type) {
+      if (!selectedStaff || currentPin.length !== 4 || isSubmitting) return;
+      isSubmitting = true;
+      updatePinUI();
+
+      const photoBase64 = takeSnapshot();
+      document.getElementById("modal-title").textContent = "記録中...";
+      document.getElementById("modal-desc").textContent = `${selectedStaff.name} さんの${type}を保存しています`;
+      document.getElementById("snapshot-preview").src = photoBase64;
+      document.getElementById("modal-note").textContent = "";
+      document.getElementById("modal").style.display = "flex";
+
+      try {
+        const res = await fetch(GAS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            staffId: selectedStaff.id,
+            pin: currentPin,
+            type: type,
+            photo: photoBase64
+          })
+        });
+        const result = await res.json();
+
+        if (result.status === "ok") {
+          document.getElementById("modal-title").textContent = `${result.type}しました`;
+          document.getElementById("modal-desc").textContent = `${result.staffName} さん（${result.time}）`;
+          document.getElementById("modal-note").textContent = "（3秒後に自動で閉じます）";
+          setTimeout(resetScreen, 3000);
+        } else {
+          document.getElementById("modal").style.display = "none";
+          errorMsg.textContent = result.message || "エラーが発生しました";
+          currentPin = "";
+          isSubmitting = false;
+          updatePinUI();
+        }
+      } catch (err) {
+        document.getElementById("modal").style.display = "none";
+        errorMsg.textContent = "通信エラーが発生しました";
+        isSubmitting = false;
+        updatePinUI();
+      }
+    }
+
+    function resetScreen() {
+      document.getElementById("modal").style.display = "none";
+      selectedStaff = null;
+      currentPin = "";
+      isSubmitting = false;
+      document.querySelectorAll(".staff-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("selected-name").textContent = "スタッフ未選択";
+      errorMsg.textContent = "";
+      updatePinUI();
+    }
+  </script>
+</body>
+</html>
